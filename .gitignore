@@ -1,0 +1,4 @@
+agatha_game_save.json
+__pycache__/
+*.pyc
+.claude/
