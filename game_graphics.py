@@ -193,6 +193,8 @@ class Game:
         """Check if today is a holiday"""
         if self.current_month == 12 and self.current_date == 25:
             return "christmas"
+        elif self.current_month == 12 and self.current_date == 31:
+            return "new_years_eve"
         elif self.current_month == 12 and self.current_date == 6:
             return "agatha_birthday"
         elif self.current_month == 10 and self.current_date == 31:
@@ -478,6 +480,50 @@ class Game:
                     # Flame
                     pygame.draw.ellipse(self.screen, (255, 200, 0), (cx-2, 388, 10, 12))
                     pygame.draw.ellipse(self.screen, (255, 255, 100), (cx, 390, 6, 8))
+
+        elif holiday == "new_years_eve":
+            # New Year's Eve celebration - fireworks, countdown, party
+            # Animated fireworks
+            for i in range(10):
+                fx = (i * 119 + self.current_day * 13) % SCREEN_WIDTH
+                fy = (i * 73 + self.current_day * 7) % (SCREEN_HEIGHT // 2) + 100
+                firework_color = [(255, 50, 50), (255, 215, 0), (50, 255, 50), (50, 50, 255), (255, 50, 255)][i % 5]
+                # Burst pattern
+                for angle in range(0, 360, 30):
+                    burst_len = 15 + (self.current_day % 10) * 2
+                    end_x = fx + int(burst_len * math.cos(math.radians(angle)))
+                    end_y = fy + int(burst_len * math.sin(math.radians(angle)))
+                    pygame.draw.line(self.screen, firework_color, (fx, fy), (end_x, end_y), 2)
+                    pygame.draw.circle(self.screen, (255, 255, 255), (end_x, end_y), 2)
+
+            # Confetti falling
+            for c in range(50):
+                cx = (c * 37 + self.current_day * 5) % SCREEN_WIDTH
+                cy = (c * 53 + self.current_day * 8) % SCREEN_HEIGHT
+                confetti_colors = [(255, 0, 0), (0, 255, 0), (0, 0, 255), (255, 255, 0), (255, 0, 255), (0, 255, 255)]
+                pygame.draw.rect(self.screen, confetti_colors[c % 6], (cx, cy, 4, 8))
+
+            # "2024" or year display
+            year_text = self.large_font.render(f"20{24 + self.year}", True, GOLD)
+            year_bg = year_text.get_rect(center=(SCREEN_WIDTH // 2, 100))
+            year_bg.inflate_ip(50, 30)
+            for i in range(5):
+                glow_rect = year_bg.copy()
+                glow_rect.inflate_ip(i * 4, i * 4)
+                pygame.draw.rect(self.screen, (255, 215, 0, 50), glow_rect, 2)
+            pygame.draw.rect(self.screen, BLACK, year_bg)
+            pygame.draw.rect(self.screen, GOLD, year_bg, 4)
+            self.screen.blit(year_text, year_text.get_rect(center=(SCREEN_WIDTH // 2, 100)))
+
+            if location == "house":
+                # Champagne glasses
+                for gx in [350, 400]:
+                    pygame.draw.line(self.screen, (200, 200, 200), (gx, 450), (gx, 480), 3)
+                    pygame.draw.circle(self.screen, (200, 200, 200), (gx, 480), 8)
+                    pygame.draw.polygon(self.screen, (220, 220, 255), [(gx - 15, 450), (gx + 15, 450), (gx + 10, 420), (gx - 10, 420)])
+                    pygame.draw.polygon(self.screen, (255, 255, 150), [(gx - 13, 445), (gx + 13, 445), (gx + 9, 425), (gx - 9, 425)])
+                    for by in [435, 440, 443]:
+                        pygame.draw.circle(self.screen, WHITE, (gx, by), 1)
 
     def draw_character_sprite(self, x, y, color, size=48):
         """Draw detailed Stardew Valley-style character sprite"""
@@ -1686,47 +1732,139 @@ class Game:
         if holiday:
             self.draw_holiday_decorations(holiday, "furniture_store")
 
+    def calculate_garden_score(self):
+        """Calculate garden score based on plots, tools, and items planted"""
+        score = 0
+
+        # Base score for having tools (10 points each)
+        score += len(self.owned_tools) * 10
+
+        # Score for items in garden plots (placeholder - will be used when planting is implemented)
+        score += len(self.garden_plots) * 5
+
+        # Bonus for having all three tools
+        if len(self.owned_tools) >= 3:
+            score += 20
+
+        # Bonus for seeds/plants in inventory (ready to plant)
+        seed_count = sum(1 for item in self.inventory if "Seed" in item[0] or "Plant" in item[0])
+        score += seed_count * 3
+
+        # Cap at 100
+        return min(score, 100)
+
     def draw_garden(self):
-        """Draw garden with soil plots"""
+        """Draw garden with realistic soil plots and environment"""
         holiday = self.get_holiday()
 
-        # Sky/background
-        self.screen.fill((135, 206, 250))
+        # Sky with gradient
+        for y in range(SCREEN_HEIGHT // 3):
+            sky_color = (int(135 - y * 0.1), int(206 - y * 0.15), int(250 - y * 0.05))
+            pygame.draw.line(self.screen, sky_color, (0, y), (SCREEN_WIDTH, y))
 
-        # Ground - brown soil
-        soil_color = (101, 67, 33)
-        pygame.draw.rect(self.screen, soil_color, (0, SCREEN_HEIGHT // 3, SCREEN_WIDTH, SCREEN_HEIGHT * 2 // 3))
+        # Clouds
+        for cx, cy in [(200, 80), (600, 100), (1000, 70)]:
+            pygame.draw.ellipse(self.screen, WHITE, (cx, cy, 80, 30))
+            pygame.draw.ellipse(self.screen, WHITE, (cx + 20, cy - 10, 60, 30))
+            pygame.draw.ellipse(self.screen, WHITE, (cx + 40, cy, 70, 25))
 
-        # Draw soil texture
-        darker_soil = (85, 55, 25)
-        for i in range(20):
-            for j in range(15):
-                if (i + j) % 3 == 0:
-                    x = i * 64 + (j % 2) * 20
-                    y = SCREEN_HEIGHT // 3 + j * 50
-                    pygame.draw.circle(self.screen, darker_soil, (x, y), 3)
+        # Background grass
+        grass_base = (34, 139, 34)
+        pygame.draw.rect(self.screen, grass_base, (0, SCREEN_HEIGHT // 3, SCREEN_WIDTH, SCREEN_HEIGHT * 2 // 3))
 
-        # Draw garden plot grid (3x3 grid of plots)
+        # Grass texture with varied greens
+        random.seed(12345)  # Consistent grass pattern
+        for i in range(300):
+            gx = random.randint(0, SCREEN_WIDTH)
+            gy = random.randint(SCREEN_HEIGHT // 3, SCREEN_HEIGHT)
+            grass_shade = (
+                random.randint(20, 50),
+                random.randint(120, 160),
+                random.randint(20, 50)
+            )
+            # Grass blades
+            blade_height = random.randint(3, 8)
+            pygame.draw.line(self.screen, grass_shade, (gx, gy), (gx, gy - blade_height), 1)
+            pygame.draw.line(self.screen, grass_shade, (gx, gy), (gx + 1, gy - blade_height + 2), 1)
+        random.seed()
+
+        # Wooden fence around garden area
+        fence_color = (139, 90, 43)
+        fence_dark = (100, 60, 30)
         plot_size = 150
         plot_margin = 50
         start_x = (SCREEN_WIDTH - (3 * plot_size + 2 * plot_margin)) // 2
         start_y = SCREEN_HEIGHT // 3 + 50
 
+        # Fence posts and rails
+        fence_x_start = start_x - 40
+        fence_x_end = start_x + 3 * plot_size + 2 * plot_margin + 40
+        fence_y_start = start_y - 40
+        fence_y_end = start_y + 3 * plot_size + 2 * plot_margin + 40
+
+        # Horizontal rails
+        for fy in [fence_y_start, fence_y_start + 20, fence_y_end - 20, fence_y_end]:
+            pygame.draw.rect(self.screen, fence_color, (fence_x_start, fy, fence_x_end - fence_x_start, 8))
+            pygame.draw.line(self.screen, fence_dark, (fence_x_start, fy), (fence_x_end, fy), 2)
+
+        # Vertical posts
+        for fx in range(fence_x_start, fence_x_end, 80):
+            pygame.draw.rect(self.screen, fence_color, (fx, fence_y_start, 12, fence_y_end - fence_y_start))
+            pygame.draw.rect(self.screen, fence_dark, (fx, fence_y_start, 12, fence_y_end - fence_y_start), 2)
+            # Post caps
+            pygame.draw.polygon(self.screen, fence_dark, [
+                (fx + 6, fence_y_start - 5), (fx, fence_y_start), (fx + 12, fence_y_start)
+            ])
+
+        # Draw garden plot grid (3x3 grid of plots)
         for row in range(3):
             for col in range(3):
                 plot_x = start_x + col * (plot_size + plot_margin)
                 plot_y = start_y + row * (plot_size + plot_margin)
 
-                # Tilled soil plot
-                pygame.draw.rect(self.screen, (90, 60, 30), (plot_x, plot_y, plot_size, plot_size))
-                # Plot border
-                pygame.draw.rect(self.screen, (70, 45, 20), (plot_x, plot_y, plot_size, plot_size), 3)
-                # Furrows
-                for i in range(5):
-                    furrow_y = plot_y + 30 + i * 30
+                # Rich soil background
+                soil_base = (90, 60, 30)
+                pygame.draw.rect(self.screen, soil_base, (plot_x, plot_y, plot_size, plot_size))
+
+                # Soil texture with depth
+                for i in range(40):
+                    random.seed(plot_x + plot_y + i)
+                    sx = plot_x + random.randint(5, plot_size - 5)
+                    sy = plot_y + random.randint(5, plot_size - 5)
+                    soil_shade = (
+                        random.randint(70, 100),
+                        random.randint(45, 65),
+                        random.randint(20, 35)
+                    )
+                    size = random.randint(2, 5)
+                    pygame.draw.circle(self.screen, soil_shade, (sx, sy), size)
+                random.seed()
+
+                # Raised bed border with wood planks
+                border_color = (120, 80, 40)
+                border_highlight = (150, 100, 50)
+                pygame.draw.rect(self.screen, border_color, (plot_x - 5, plot_y - 5, plot_size + 10, 8))
+                pygame.draw.line(self.screen, border_highlight, (plot_x - 5, plot_y - 5), (plot_x + plot_size + 5, plot_y - 5), 2)
+                pygame.draw.rect(self.screen, border_color, (plot_x - 5, plot_y + plot_size - 3, plot_size + 10, 8))
+                pygame.draw.rect(self.screen, border_color, (plot_x - 5, plot_y, 8, plot_size))
+                pygame.draw.line(self.screen, border_highlight, (plot_x - 5, plot_y), (plot_x - 5, plot_y + plot_size), 2)
+                pygame.draw.rect(self.screen, border_color, (plot_x + plot_size - 3, plot_y, 8, plot_size))
+
+                # Realistic furrows with depth
+                for i in range(6):
+                    furrow_y = plot_y + 20 + i * 22
+                    # Dark shadow in furrow
+                    pygame.draw.line(self.screen, (60, 40, 20),
+                                   (plot_x + 15, furrow_y - 1),
+                                   (plot_x + plot_size - 15, furrow_y - 1), 3)
+                    # Main furrow
                     pygame.draw.line(self.screen, (80, 50, 25),
-                                   (plot_x + 10, furrow_y),
-                                   (plot_x + plot_size - 10, furrow_y), 2)
+                                   (plot_x + 15, furrow_y),
+                                   (plot_x + plot_size - 15, furrow_y), 4)
+                    # Highlight edge
+                    pygame.draw.line(self.screen, (100, 65, 35),
+                                   (plot_x + 15, furrow_y + 2),
+                                   (plot_x + plot_size - 15, furrow_y + 2), 2)
 
         # Title
         title = self.large_font.render("Garden", True, WHITE)
@@ -1747,14 +1885,31 @@ class Game:
             self.draw_holiday_decorations(holiday, "garden")
 
     def draw_garden_shop(self):
-        """Draw garden shop"""
+        """Draw realistic garden shop interior"""
         holiday = self.get_holiday()
-        self.screen.fill((60, 120, 60))
 
+        # Wooden floor
+        floor_color = (139, 90, 43)
+        for y in range(0, SCREEN_HEIGHT, 48):
+            for x in range(0, SCREEN_WIDTH, 200):
+                pygame.draw.rect(self.screen, floor_color, (x, y, 198, 46))
+                # Wood grain
+                grain_color = (120, 75, 35)
+                for gx in range(x, x + 198, 20):
+                    pygame.draw.line(self.screen, grain_color, (gx, y), (gx, y + 46), 1)
+
+        # Wall shelves background
+        shelf_bg = (101, 67, 33)
+        pygame.draw.rect(self.screen, shelf_bg, (0, 0, SCREEN_WIDTH, 80))
+
+        # Store sign at top
+        sign_bg = (34, 139, 34)
+        pygame.draw.rect(self.screen, sign_bg, (SCREEN_WIDTH // 2 - 300, 10, 600, 60))
+        pygame.draw.rect(self.screen, (25, 100, 25), (SCREEN_WIDTH // 2 - 300, 10, 600, 60), 4)
         title = self.large_font.render("Garden Shop - Press E to Buy", True, GOLD)
-        self.screen.blit(title, (SCREEN_WIDTH // 2 - title.get_width() // 2, 30))
+        self.screen.blit(title, (SCREEN_WIDTH // 2 - title.get_width() // 2, 25))
 
-        # Divide items into two columns
+        # Divide items into two columns with shelves
         items = list(self.garden_shop_items.items())
         col_width = SCREEN_WIDTH // 2
 
@@ -1762,19 +1917,63 @@ class Game:
             col = i // 6  # 6 items per column
             row = i % 6
             x = 100 + col * col_width
-            y = 100 + row * 60
+            y = 120 + row * 80
 
-            # Draw icon based on item type
-            if "Seed" in item_name or "Plant" in item_name:
-                # Draw seed/plant icon
-                pygame.draw.circle(self.screen, GREEN, (x + 15, y), 12)
-                pygame.draw.rect(self.screen, BROWN, (x + 12, y, 6, 15))
+            # Display shelf/box
+            shelf_color = (160, 120, 80)
+            shelf_shadow = (120, 90, 60)
+            pygame.draw.rect(self.screen, shelf_shadow, (x - 10, y + 25, 280, 50))
+            pygame.draw.rect(self.screen, shelf_color, (x - 10, y + 20, 280, 50))
+            pygame.draw.rect(self.screen, shelf_shadow, (x - 10, y + 20, 280, 50), 2)
+
+            # Draw detailed icon based on item type
+            if "Seed" in item_name:
+                # Seed packet
+                packet_colors = {
+                    "Tomato": (200, 50, 50),
+                    "Carrot": (255, 140, 0),
+                    "Potato": (210, 180, 140),
+                    "Corn": (255, 215, 0),
+                    "Sunflower": (255, 200, 50)
+                }
+                packet_color = next((c for k, c in packet_colors.items() if k in item_name), (100, 180, 100))
+                pygame.draw.rect(self.screen, packet_color, (x, y, 35, 45))
+                pygame.draw.rect(self.screen, (80, 80, 80), (x, y, 35, 45), 2)
+                # Seeds inside packet visual
+                for sx, sy in [(x+10, y+15), (x+20, y+15), (x+15, y+25), (x+10, y+30), (x+20, y+30)]:
+                    pygame.draw.circle(self.screen, (60, 40, 20), (sx, sy), 2)
+            elif "Plant" in item_name:
+                # Potted plant
+                pot_color = (160, 82, 45)
+                pygame.draw.polygon(self.screen, pot_color, [(x+5, y+35), (x+30, y+35), (x+25, y+10), (x+10, y+10)])
+                pygame.draw.rect(self.screen, (120, 60, 30), (x+5, y+35), (25, 8))
+                # Plant leaves
+                leaf_color = (34, 139, 34)
+                pygame.draw.circle(self.screen, leaf_color, (x+17, y+15), 8)
+                pygame.draw.circle(self.screen, leaf_color, (x+12, y+8), 6)
+                pygame.draw.circle(self.screen, leaf_color, (x+22, y+8), 6)
             else:
-                # Draw tool icon
-                pygame.draw.rect(self.screen, GRAY, (x, y - 10, 30, 25))
+                # Tool icons - more detailed
+                tool_metal = (169, 169, 169)
+                tool_handle = (101, 67, 33)
+                if "Hoe" in item_name:
+                    pygame.draw.rect(self.screen, tool_handle, (x + 15, y + 5, 5, 30))
+                    pygame.draw.rect(self.screen, tool_metal, (x + 5, y + 30, 25, 8))
+                    pygame.draw.line(self.screen, (140, 140, 140), (x + 7, y + 32), (x + 28, y + 32), 2)
+                elif "Watering" in item_name:
+                    pygame.draw.ellipse(self.screen, tool_metal, (x + 5, y + 20, 25, 18))
+                    pygame.draw.rect(self.screen, tool_metal, (x + 25, y + 25, 8, 3))
+                    pygame.draw.rect(self.screen, tool_handle, (x, y + 23, 8, 10))
+                else:  # Shovel
+                    pygame.draw.rect(self.screen, tool_handle, (x + 15, y + 5, 5, 25))
+                    pygame.draw.polygon(self.screen, tool_metal, [(x+10, y+30), (x+25, y+30), (x+17, y+42)])
+                    pygame.draw.line(self.screen, (140, 140, 140), (x + 17, y + 30), (x + 17, y + 40), 2)
 
-            text = self.font.render(f"{i + 1}. {item_name} - ${price}", True, WHITE)
-            self.screen.blit(text, (x + 40, y - 10))
+            # Item name and price with better formatting
+            name_text = self.font.render(f"{i + 1}. {item_name}", True, BLACK)
+            price_text = self.font.render(f"${price}", True, (34, 139, 34))
+            self.screen.blit(name_text, (x + 45, y + 15))
+            self.screen.blit(price_text, (x + 45, y + 40))
 
         # Draw holiday decorations
         if holiday:
@@ -2018,6 +2217,15 @@ class Game:
             holiday = self.get_holiday()
             if holiday == "christmas":
                 self.show_message("Merry Christmas! 🎄")
+                self.play_holiday_music(holiday)
+            elif holiday == "new_years_eve":
+                # Garden Competition!
+                garden_score = self.calculate_garden_score()
+                if garden_score >= 50:  # Winning threshold
+                    self.money += 1000
+                    self.show_message(f"🎉 NEW YEAR'S EVE! You WON the garden competition! Score: {garden_score}/100. Prize: $1000!")
+                else:
+                    self.show_message(f"🎆 Happy New Year's Eve! Garden score: {garden_score}/100. Need 50+ to win $1000 prize!")
                 self.play_holiday_music(holiday)
             elif holiday == "agatha_birthday":
                 self.show_message("Happy Birthday Agatha! 🎂")
