@@ -1946,7 +1946,7 @@ class Game:
                 # Potted plant
                 pot_color = (160, 82, 45)
                 pygame.draw.polygon(self.screen, pot_color, [(x+5, y+35), (x+30, y+35), (x+25, y+10), (x+10, y+10)])
-                pygame.draw.rect(self.screen, (120, 60, 30), (x+5, y+35), (25, 8))
+                pygame.draw.rect(self.screen, (120, 60, 30), (x+5, y+35, 25, 8))
                 # Plant leaves
                 leaf_color = (34, 139, 34)
                 pygame.draw.circle(self.screen, leaf_color, (x+17, y+15), 8)
