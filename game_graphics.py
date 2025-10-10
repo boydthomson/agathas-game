@@ -56,9 +56,11 @@ class Game:
         self.days_in_month = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
         self.month_names = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 
-        # Player position (tile-based)
-        self.player_x = 12
-        self.player_y = 10
+        # Player position (pixel-based for smooth movement)
+        self.player_x = SCREEN_WIDTH // 2
+        self.player_y = SCREEN_HEIGHT // 2
+        self.player_speed = 5
+        self.player_direction = "down"  # up, down, left, right
 
         # Character options
         self.characters = ["Knight", "Wizard", "Archer", "Explorer"]
@@ -1755,8 +1757,52 @@ class Game:
         self.message = text
         self.message_timer = 120  # Show for 2 seconds at 60 FPS
 
+    def check_item_proximity(self):
+        """Check if player is near any items and collect them"""
+        collection_distance = 50  # pixels
+
+        if self.location == "forest":
+            items_to_remove = []
+            for i, (item_name, value, color) in enumerate(self.forest_items):
+                # Calculate item position (same as drawing logic)
+                item_x = 150 + (i % 3) * 200
+                item_y = 200 + (i // 3) * 150
+
+                # Check distance to player
+                distance = math.sqrt((self.player_x - item_x)**2 + (self.player_y - item_y)**2)
+                if distance < collection_distance:
+                    self.inventory.append((item_name, value, color))
+                    items_to_remove.append(i)
+                    self.show_message(f"Collected {item_name}!")
+
+            # Remove collected items (in reverse to maintain indices)
+            for i in reversed(items_to_remove):
+                self.forest_items.pop(i)
+
+        elif self.location == "town":
+            items_to_remove = []
+            for i, (item_name, value, color) in enumerate(self.town_items):
+                # Calculate item position (same as drawing logic)
+                if i % 2 == 0:
+                    item_x = 150 + (i % 3) * 150
+                    item_y = 250
+                else:
+                    item_x = 850 + (i % 3) * 150
+                    item_y = 750
+
+                # Check distance to player
+                distance = math.sqrt((self.player_x - item_x)**2 + (self.player_y - item_y)**2)
+                if distance < collection_distance:
+                    self.inventory.append((item_name, value, color))
+                    items_to_remove.append(i)
+                    self.show_message(f"Collected {item_name}!")
+
+            # Remove collected items (in reverse to maintain indices)
+            for i in reversed(items_to_remove):
+                self.town_items.pop(i)
+
     def collect_item(self):
-        """Collect item from current location"""
+        """Collect item from current location (legacy method for 'E' key)"""
         if self.location == "forest" and self.forest_items:
             item = self.forest_items.pop(0)
             self.inventory.append(item)
@@ -1796,17 +1842,8 @@ class Game:
 
     def handle_game_input(self, key):
         """Handle gameplay input"""
-        if key == pygame.K_w:
-            self.location = "forest"
-        elif key == pygame.K_a:
-            self.location = "sell_store"
-        elif key == pygame.K_s:
-            self.location = "house"
-        elif key == pygame.K_d:
-            self.location = "furniture_store"
-        elif key == pygame.K_3:
-            self.location = "town"
-        elif key == pygame.K_q:
+        # Movement handled in update() via key presses
+        if key == pygame.K_q:
             self.sell_item()
         elif key == pygame.K_e:
             if self.location in ["forest", "town"]:
@@ -1874,6 +1911,77 @@ class Game:
                 item_num = key - pygame.K_0  # Convert key to number
                 self.buy_furniture(item_num)
 
+    def get_character_color(self):
+        """Get color for selected character"""
+        colors = {
+            "Knight": (220, 220, 220),
+            "Wizard": (138, 43, 226),
+            "Archer": (34, 139, 34),
+            "Explorer": (184, 134, 11)
+        }
+        return colors.get(self.player, (220, 220, 220))
+
+    def check_location_transition(self):
+        """Check if player has moved to screen edge and transition to adjacent location"""
+        # Define location connections (like a map grid)
+        location_map = {
+            "house": {"north": "forest", "west": "sell_store", "east": "furniture_store", "south": None},
+            "forest": {"north": None, "west": "town", "east": None, "south": "house"},
+            "town": {"north": None, "west": None, "east": "forest", "south": None},
+            "sell_store": {"north": None, "west": None, "east": "house", "south": None},
+            "furniture_store": {"north": None, "west": "house", "east": None, "south": None}
+        }
+
+        transition_margin = 30
+        new_location = None
+
+        # Check if player is at edge of screen
+        if self.player_y < transition_margin:  # North edge
+            new_location = location_map.get(self.location, {}).get("north")
+            if new_location:
+                self.location = new_location
+                self.player_y = SCREEN_HEIGHT - 100  # Appear at bottom of new location
+        elif self.player_y > SCREEN_HEIGHT - transition_margin:  # South edge
+            new_location = location_map.get(self.location, {}).get("south")
+            if new_location:
+                self.location = new_location
+                self.player_y = 100  # Appear at top of new location
+        elif self.player_x < transition_margin:  # West edge
+            new_location = location_map.get(self.location, {}).get("west")
+            if new_location:
+                self.location = new_location
+                self.player_x = SCREEN_WIDTH - 100  # Appear at right of new location
+        elif self.player_x > SCREEN_WIDTH - transition_margin:  # East edge
+            new_location = location_map.get(self.location, {}).get("east")
+            if new_location:
+                self.location = new_location
+                self.player_x = 100  # Appear at left of new location
+
+    def update_player_movement(self):
+        """Update player position based on key presses"""
+        keys = pygame.key.get_pressed()
+        old_x, old_y = self.player_x, self.player_y
+
+        if keys[pygame.K_w]:
+            self.player_y -= self.player_speed
+            self.player_direction = "up"
+        if keys[pygame.K_s]:
+            self.player_y += self.player_speed
+            self.player_direction = "down"
+        if keys[pygame.K_a]:
+            self.player_x -= self.player_speed
+            self.player_direction = "left"
+        if keys[pygame.K_d]:
+            self.player_x += self.player_speed
+            self.player_direction = "right"
+
+        # Check for location transitions at screen edges
+        self.check_location_transition()
+
+        # Keep player within screen bounds (with small margin for transition detection)
+        self.player_x = max(10, min(SCREEN_WIDTH - 10, self.player_x))
+        self.player_y = max(10, min(SCREEN_HEIGHT - 10, self.player_y))
+
     def run(self):
         """Main game loop"""
         while self.running:
@@ -1895,6 +2003,11 @@ class Game:
                     elif self.game_state == "playing":
                         self.handle_game_input(event.key)
 
+            # Update player movement in playing state
+            if self.game_state == "playing":
+                self.update_player_movement()
+                self.check_item_proximity()
+
             # Draw
             if self.game_state == "start_menu":
                 self.start_menu_screen()
@@ -1913,6 +2026,10 @@ class Game:
                     self.draw_sell_store()
                 elif self.location == "furniture_store":
                     self.draw_furniture_store()
+
+                # Draw player character on top of everything
+                char_color = self.get_character_color()
+                self.draw_character_sprite(self.player_x, self.player_y, char_color, size=48)
 
                 self.draw_ui()
 
