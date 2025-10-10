@@ -91,6 +91,24 @@ class Game:
             "Couch": 200
         }
 
+        # Garden shop items
+        self.garden_shop_items = {
+            "Hoe": 50,
+            "Watering Can": 40,
+            "Shovel": 60,
+            "Tomato Seeds": 20,
+            "Carrot Seeds": 15,
+            "Potato Seeds": 18,
+            "Corn Seeds": 25,
+            "Strawberry Plant": 35,
+            "Rose Plant": 40,
+            "Sunflower Seeds": 22
+        }
+
+        # Garden state
+        self.garden_plots = []  # List of planted items with positions
+        self.owned_tools = []  # Tools the player owns
+
         self.running = True
         self.game_state = "start_menu"
         self.message = ""
@@ -1668,6 +1686,100 @@ class Game:
         if holiday:
             self.draw_holiday_decorations(holiday, "furniture_store")
 
+    def draw_garden(self):
+        """Draw garden with soil plots"""
+        holiday = self.get_holiday()
+
+        # Sky/background
+        self.screen.fill((135, 206, 250))
+
+        # Ground - brown soil
+        soil_color = (101, 67, 33)
+        pygame.draw.rect(self.screen, soil_color, (0, SCREEN_HEIGHT // 3, SCREEN_WIDTH, SCREEN_HEIGHT * 2 // 3))
+
+        # Draw soil texture
+        darker_soil = (85, 55, 25)
+        for i in range(20):
+            for j in range(15):
+                if (i + j) % 3 == 0:
+                    x = i * 64 + (j % 2) * 20
+                    y = SCREEN_HEIGHT // 3 + j * 50
+                    pygame.draw.circle(self.screen, darker_soil, (x, y), 3)
+
+        # Draw garden plot grid (3x3 grid of plots)
+        plot_size = 150
+        plot_margin = 50
+        start_x = (SCREEN_WIDTH - (3 * plot_size + 2 * plot_margin)) // 2
+        start_y = SCREEN_HEIGHT // 3 + 50
+
+        for row in range(3):
+            for col in range(3):
+                plot_x = start_x + col * (plot_size + plot_margin)
+                plot_y = start_y + row * (plot_size + plot_margin)
+
+                # Tilled soil plot
+                pygame.draw.rect(self.screen, (90, 60, 30), (plot_x, plot_y, plot_size, plot_size))
+                # Plot border
+                pygame.draw.rect(self.screen, (70, 45, 20), (plot_x, plot_y, plot_size, plot_size), 3)
+                # Furrows
+                for i in range(5):
+                    furrow_y = plot_y + 30 + i * 30
+                    pygame.draw.line(self.screen, (80, 50, 25),
+                                   (plot_x + 10, furrow_y),
+                                   (plot_x + plot_size - 10, furrow_y), 2)
+
+        # Title
+        title = self.large_font.render("Garden", True, WHITE)
+        title_bg = pygame.Rect(SCREEN_WIDTH // 2 - title.get_width() // 2 - 10, 10,
+                               title.get_width() + 20, title.get_height() + 10)
+        pygame.draw.rect(self.screen, BLACK, title_bg)
+        self.screen.blit(title, (SCREEN_WIDTH // 2 - title.get_width() // 2, 15))
+
+        # Instructions
+        instruction = self.font.render("Go south to Garden Shop to buy seeds and tools", True, WHITE)
+        inst_bg = pygame.Rect(SCREEN_WIDTH // 2 - instruction.get_width() // 2 - 10, 50,
+                             instruction.get_width() + 20, instruction.get_height() + 10)
+        pygame.draw.rect(self.screen, BLACK, inst_bg)
+        self.screen.blit(instruction, (SCREEN_WIDTH // 2 - instruction.get_width() // 2, 55))
+
+        # Draw holiday decorations
+        if holiday:
+            self.draw_holiday_decorations(holiday, "garden")
+
+    def draw_garden_shop(self):
+        """Draw garden shop"""
+        holiday = self.get_holiday()
+        self.screen.fill((60, 120, 60))
+
+        title = self.large_font.render("Garden Shop - Press E to Buy", True, GOLD)
+        self.screen.blit(title, (SCREEN_WIDTH // 2 - title.get_width() // 2, 30))
+
+        # Divide items into two columns
+        items = list(self.garden_shop_items.items())
+        col_width = SCREEN_WIDTH // 2
+
+        for i, (item_name, price) in enumerate(items):
+            col = i // 6  # 6 items per column
+            row = i % 6
+            x = 100 + col * col_width
+            y = 100 + row * 60
+
+            # Draw icon based on item type
+            if "Seed" in item_name or "Plant" in item_name:
+                # Draw seed/plant icon
+                pygame.draw.circle(self.screen, GREEN, (x + 15, y), 12)
+                pygame.draw.rect(self.screen, BROWN, (x + 12, y, 6, 15))
+            else:
+                # Draw tool icon
+                pygame.draw.rect(self.screen, GRAY, (x, y - 10, 30, 25))
+
+            text = self.font.render(f"{i + 1}. {item_name} - ${price}", True, WHITE)
+            self.screen.blit(text, (x + 40, y - 10))
+
+        # Draw holiday decorations
+        if holiday:
+            self.draw_holiday_decorations(holiday, "garden_shop")
+
     def draw_ui(self):
         """Draw UI overlay (money, location, day)"""
         # Top bar background
@@ -1840,6 +1952,33 @@ class Game:
         else:
             self.show_message("Go to the furniture store to buy items!")
 
+    def buy_garden_item(self, item_number=None):
+        """Buy garden shop item (tools, seeds, plants)"""
+        if self.location == "garden_shop":
+            items = list(self.garden_shop_items.items())
+            if items:
+                # If no specific item number, buy the first item
+                index = (item_number - 1) if item_number and 1 <= item_number <= len(items) else 0
+                item_name, price = items[index]
+                if self.money >= price:
+                    self.money -= price
+                    # Add to appropriate inventory
+                    if any(tool in item_name for tool in ["Hoe", "Watering Can", "Shovel"]):
+                        if item_name not in self.owned_tools:
+                            self.owned_tools.append(item_name)
+                            self.show_message(f"Bought {item_name} for ${price}!")
+                        else:
+                            self.show_message(f"You already own a {item_name}!")
+                            self.money += price  # Refund
+                    else:
+                        # Seeds or plants go to inventory
+                        self.inventory.append((item_name, price, GREEN))
+                        self.show_message(f"Bought {item_name} for ${price}!")
+                else:
+                    self.show_message(f"Not enough money! Need ${price}, have ${self.money}")
+        else:
+            self.show_message("Go to the garden shop to buy items!")
+
     def handle_game_input(self, key):
         """Handle gameplay input"""
         # Movement handled in update() via key presses
@@ -1850,6 +1989,8 @@ class Game:
                 self.collect_item()
             elif self.location == "furniture_store":
                 self.buy_furniture()
+            elif self.location == "garden_shop":
+                self.buy_garden_item()
         elif key == pygame.K_p:
             # Handle pet interactions
             if self.location == "house":
@@ -1905,11 +2046,13 @@ class Game:
         # F5 to save game
         elif key == pygame.K_F5:
             self.save_game()
-        # Number keys for buying specific furniture
-        elif key in [pygame.K_1, pygame.K_2, pygame.K_3, pygame.K_4, pygame.K_5, pygame.K_6, pygame.K_7, pygame.K_8]:
+        # Number keys for buying specific items
+        elif key in [pygame.K_1, pygame.K_2, pygame.K_3, pygame.K_4, pygame.K_5, pygame.K_6, pygame.K_7, pygame.K_8, pygame.K_9, pygame.K_0]:
+            item_num = key - pygame.K_0  # Convert key to number
             if self.location == "furniture_store":
-                item_num = key - pygame.K_0  # Convert key to number
                 self.buy_furniture(item_num)
+            elif self.location == "garden_shop":
+                self.buy_garden_item(item_num)
 
     def get_character_color(self):
         """Get color for selected character"""
@@ -1925,11 +2068,13 @@ class Game:
         """Check if player has moved to screen edge and transition to adjacent location"""
         # Define location connections (like a map grid)
         location_map = {
-            "house": {"north": "forest", "west": "sell_store", "east": "furniture_store", "south": None},
+            "house": {"north": "forest", "west": "sell_store", "east": "furniture_store", "south": "garden"},
             "forest": {"north": None, "west": "town", "east": None, "south": "house"},
             "town": {"north": None, "west": None, "east": "forest", "south": None},
             "sell_store": {"north": None, "west": None, "east": "house", "south": None},
-            "furniture_store": {"north": None, "west": "house", "east": None, "south": None}
+            "furniture_store": {"north": None, "west": "house", "east": None, "south": None},
+            "garden": {"north": "house", "west": None, "east": None, "south": "garden_shop"},
+            "garden_shop": {"north": "garden", "west": None, "east": None, "south": None}
         }
 
         transition_margin = 30
@@ -2026,6 +2171,10 @@ class Game:
                     self.draw_sell_store()
                 elif self.location == "furniture_store":
                     self.draw_furniture_store()
+                elif self.location == "garden":
+                    self.draw_garden()
+                elif self.location == "garden_shop":
+                    self.draw_garden_shop()
 
                 # Draw player character on top of everything
                 char_color = self.get_character_color()
